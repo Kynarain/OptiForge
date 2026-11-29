@@ -1635,3 +1635,24 @@ Forge 侧最新为 `26.3-66.1.9`。本地已装好 26.3 客户端与服务端，
 
 **发布内容**：四份产物升级到 1.0.5；逐版本文件 32 个（新增 `+mc26.3`，Forge 66.1.9、OptiFine K3_pre1、Java 25），
 全部可读且 SHA-256 互不相同；矩阵补 `26.3 / K3_pre1 / Forge N/A` 一行。
+
+### 测试客户端：26.3-Forge-pretest（官方启动器）
+
+已安装到 `C:\Users\kynar\AppData\Roaming\.minecraft\versions\26.3-Forge-pretest`：
+
+- `26.3-Forge-pretest.json`：Forge 26.3-66.1.9 profile，`id=26.3-Forge-pretest`、`inheritsFrom=26.3`、`javaVersion=25`
+- `mods\OptiForge-Reforged-1.0.5+mc26.3.jar`
+- `optiforge\preview_OptiFine_26.3_HD_U_K3_pre1.jar`
+- 启动器档案 `optiforge-test-26.3`：`gameDir` 指到该版本目录，`javaDir` 指到 `build\jdk25\bin\javaw.exe`
+- Forge 的库（client jar 没有下载 URL，必须本地复制）与 26.3 原版库都已补齐，缺库 0
+
+**顺带修掉的真实缺陷**：自定义命名的档案（`26.3-Forge-pretest`）无法解析出版本，日志
+`could not read the Minecraft/Forge versions from sun.java.command`，导致找不到基准 jar。现在
+`RuntimeInfo` 会读取版本 json 的 `inheritsFrom` 与 `net.minecraftforge:forge:<mc>-<forge>` 坐标，查找位置覆盖
+`--gameDir`、其父/祖父目录、`versions/<id>/` 以及 `%APPDATA%\.minecraft`。离线探针两种布局均得
+`mc=26.3 forge=66.1.9`。
+
+实测：从官方启动器目录布局启动（版本目录当 gameDir）→ `Minecraft: 26.3 / Forge: 66.1.9`、
+`base jar: 26.3.jar`、381 行日志、222 条 `[OptiFine]`、**0 崩溃**。
+
+新增 `tools/install-official-263.ps1` 负责这套安装（可换 `-Version` 重装）。

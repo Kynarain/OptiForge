@@ -80,6 +80,24 @@ public final class RuntimeInfo {
                 }
             }
         }
+        // A profile can be named anything the user likes ("26.3-Forge-pretest"), and the launcher only passes that
+        // id. The version json next to it states inheritsFrom (the Minecraft version) and the Forge library
+        // coordinates, so read those before giving up.
+        if (mc.isEmpty() || forge.isEmpty()) {
+            Path argGameDirForJson = null;
+            String rawGameDir = args.get("gameDir");
+            if (rawGameDir != null && !rawGameDir.trim().isEmpty()) {
+                try {
+                    argGameDirForJson = Paths.get(rawGameDir);
+                } catch (RuntimeException ignored) {
+                    // keep it null
+                }
+            }
+            String[] fromJson = versionsFromJson(fallbackGameDir, argGameDirForJson, versionArg);
+            if (mc.isEmpty() && fromJson[0] != null) mc = fromJson[0];
+            if (forge.isEmpty() && fromJson[1] != null) forge = fromJson[1];
+        }
+
         // Explicit overrides win, for rigs whose profile id does not follow any convention.
         mc = orDefault(System.getProperty("optiforge.mc"), mc);
         forge = orDefault(System.getProperty("optiforge.forge"), forge);
@@ -150,5 +168,63 @@ public final class RuntimeInfo {
         String mc = mcVersion.isEmpty() ? "unknown" : mcVersion;
         String forge = forgeVersion.isEmpty() ? "unknown" : forgeVersion;
         return ("mc" + mc + "-forge" + forge).toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Reads the Minecraft and Forge versions out of {@code <version id>.json}.
+     *
+     * <p>The json is looked up where launchers put it: under the game directory's {@code versions/} folder, directly
+     * in the game directory (a version folder used as game dir, which is how the packaged test clients are laid out),
+     * and one or two levels above. {@code inheritsFrom} is the Minecraft version; the Forge version comes from a
+     * library coordinate such as {@code net.minecraftforge:forge:26.3-66.1.9:universal}.
+     *
+     * @return {minecraftVersion, forgeVersion}; either element is null when it could not be determined
+     */
+    private static String[] versionsFromJson(Path fallbackGameDir, Path argGameDir, String versionId) {
+        String[] result = new String[2];
+        if (versionId == null || versionId.trim().isEmpty()) return result;
+        java.util.List<Path> candidates = new java.util.ArrayList<>();
+        for (Path root : new Path[] { argGameDir, fallbackGameDir }) {
+            if (root == null) continue;
+            candidates.add(root.resolve("versions").resolve(versionId).resolve(versionId + ".json"));
+            candidates.add(root.resolve(versionId + ".json"));
+            Path parent = root.getParent();
+            if (parent != null) {
+                candidates.add(parent.resolve("versions").resolve(versionId).resolve(versionId + ".json"));
+                Path grand = parent.getParent();
+                if (grand != null) {
+                    candidates.add(grand.resolve("versions").resolve(versionId).resolve(versionId + ".json"));
+                }
+            }
+        }
+        // The launcher root is not always ~/.minecraft (on Windows it is usually %APPDATA%\.minecraft).
+        java.util.List<Path> homes = new java.util.ArrayList<>();
+        String appData = System.getenv("APPDATA");
+        if (appData != null && !appData.isEmpty()) homes.add(java.nio.file.Paths.get(appData, ".minecraft"));
+        String userHome = System.getProperty("user.home", "");
+        if (!userHome.isEmpty()) homes.add(java.nio.file.Paths.get(userHome, ".minecraft"));
+        for (Path home : homes) {
+            candidates.add(home.resolve("versions").resolve(versionId).resolve(versionId + ".json"));
+        }
+        for (Path candidate : candidates) {
+            if (candidate == null || !java.nio.file.Files.isRegularFile(candidate)) continue;
+            try {
+                String text = new String(java.nio.file.Files.readAllBytes(candidate),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                java.util.regex.Matcher inherits = java.util.regex.Pattern
+                        .compile("\"inheritsFrom\"\\s*:\\s*\"([^\"]+)\"").matcher(text);
+                if (inherits.find()) result[0] = inherits.group(1).trim();
+                java.util.regex.Matcher forgeLib = java.util.regex.Pattern
+                        .compile("net\\.minecraftforge:forge:([0-9.]+)-([0-9.]+)").matcher(text);
+                if (forgeLib.find()) {
+                    if (result[0] == null || result[0].isEmpty()) result[0] = forgeLib.group(1);
+                    result[1] = forgeLib.group(2);
+                }
+                if (result[0] != null || result[1] != null) return result;
+            } catch (Exception ignored) {
+                // try the next location
+            }
+        }
+        return result;
     }
 }
