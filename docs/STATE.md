@@ -1605,3 +1605,33 @@ OptiFine 补丁后的类（1.1.0 的既定目标），不再是基准问题。
 对应基准：26.2 → `26.2.jar`（原版，自动选中，571 类补丁 0 失败）；26.1.2 → `26.1.2.jar`（566 类 0 失败）。
 
 这条验证也说明 1.0.4 的基准选择修正对 26.x 是端到端有效的，不只是"能启动"。
+
+### 1.0.5：OptiFine 26.3（K3_pre1）支持
+
+**OptiFine 26.3 已发布**：`preview_OptiFine_26.3_HD_U_K3_pre1.jar`（官网 Forge 一栏仍标 N/A），
+Forge 侧最新为 `26.3-66.1.9`。本地已装好 26.3 客户端与服务端，并补齐了 26.3 所需的原版库
+（新增 `tools/fetch-mc-libraries.ps1`，因为 rig 只有旧版本线的库；脚本用 `Invoke-WebRequest` 而非逐次 curl，
+后者在 120 个文件时会触发 harness 的进程创建限制）。
+
+**26.3 的崩溃与修复（本轮核心）**
+
+- 现象：pack 能建好（579 个类补丁 0 失败），OptiFine 也开始加载，但第一次资源重载就崩：
+  `UnsupportedOperationException at jdk.nio.zipfs.ZipPath.toFile` ← `net.optifine.util.ResUtils.collectFiles`。
+- 原因：26.3 的 OptiFine 会把每个资源包的根 `Path` 转成 `File`；mod 资源包是 jar（ZipPath），`toFile()` 必然抛异常。
+- 修法（两处，都必须是 own class 才生效）：
+  1. `ResUtils` 里每个 `Path.toFile()` 调用改为 `CompatFixes.toFileOrNull(Path)`：非默认文件系统返回 null，
+     而该方法本身对 null 已有"这个包没东西"的分支，因此不再抛异常（zip 根会被跳过）。
+  2. `CompatFixes` 新增 `applyToOwnClass`，并接到 `writeOwnClasses` 的写盘路径上——之前 compat pass 只跑
+     游戏类，OptiFine 自有类（staged 到 `-classes.jar`）从未被修复过。命名要用剥掉前缀后的相对路径
+     （`srg/net/optifine/...` → `net.optifine...`），否则钩子匹配不到。
+
+**实测（26.3）**
+
+| 步骤 | 结果 |
+|---|---|
+| 启动（Forge 66.1.9、Java 25、OptiFine K3_pre1） | 405 行日志、222 条 `[OptiFine]`、**0 崩溃** |
+| bind 基准 jar | `26.3.jar`（原版，自动选中）、`mapping table: not applicable`、`patched 579 classes, 0 failure(s)` |
+| 进世界（`--quickPlayMultiplayer` 连 26.3 专用服） | 客户端 `Connecting to 127.0.0.1, 25566`；服务端 `Dev joined the game`，停留约 3.7 分钟、0 崩溃 |
+
+**发布内容**：四份产物升级到 1.0.5；逐版本文件 32 个（新增 `+mc26.3`，Forge 66.1.9、OptiFine K3_pre1、Java 25），
+全部可读且 SHA-256 互不相同；矩阵补 `26.3 / K3_pre1 / Forge N/A` 一行。

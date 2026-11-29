@@ -39,7 +39,8 @@ $lines = @(
     @{ mc = '1.21.10'; kind = 'main'; forge = '60.1.18';   of = '1.21.10 HD_U_J7_pre9';  type = 'Release' },
     @{ mc = '1.21.11'; kind = 'main'; forge = '61.2.4';    of = '1.21.11 HD_U_J9_pre4';  type = 'Release' },
     @{ mc = '26.1.2'; kind = 'main'; forge = '64.1.5';     of = '26.1.2 HD_U_K1_pre2';   type = 'Release' },
-    @{ mc = '26.2';   kind = 'main'; forge = '65.1.5';     of = '26.2 HD_U_K2_pre4';     type = 'Release' },
+    @{ mc = '26.2';   kind = 'main'; forge = '65.1.5';     of = '26.2 HD_U_K2_pre4';     type = 'Release' }
+    @{ mc = '26.3';   kind = 'main'; forge = '66.1.9';     of = '26.3 HD_U_K3_pre1';     type = 'Release' },
     @{ mc = '1.14.4'; kind = 'oldml'; forge = '28.2.26';   of = '1.14.4 HD_U_G5';        type = 'Release' },
     @{ mc = '1.15.2'; kind = 'oldml'; forge = '31.2.57';   of = '1.15.2 HD_U_G6';        type = 'Release' },
     @{ mc = '1.16.5'; kind = 'oldml'; forge = '36.2.39';   of = '1.16.5 HD_U_G8';        type = 'Beta' },

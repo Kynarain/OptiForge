@@ -1547,6 +1547,11 @@ public final class OptifinePack {
                 // NOTCH own classes keep their full net/optifine/... path (the cache and the staged jar are
                 // keyed by the dotted name); srg-mode names lose their leading srg/.
                 String relative = obfRemap != null ? name : name.substring(prefix.length());
+                // Own classes get the compat pass too: the 26.3 ResUtils crash happens inside an OptiFine own class
+                // (Path.toFile() on a jar-backed pack), and only game classes used to go through CompatFixes.
+                bytes = CompatFixes.applyToOwnClass(bytes, relative.substring(0, relative.length() - 6)
+                        .replace('/', '.'));
+
                 Path target = targetDir.resolve(relative.replace('/', java.io.File.separatorChar));
                 Files.createDirectories(target.getParent());
                 Files.write(target, bytes);

@@ -97,6 +97,14 @@ public final class CompatFixes {
         if (bypassNameplateEvent && dottedClassName.equals("net.minecraft.client.renderer.entity.EntityRenderer")) {
             window += bypassNameplateEvent(node);
         }
+        // OptiFine 26.3 walks every resource pack and turns a PathPackResources root into a File; a mod pack is
+        // backed by a jar (ZipPath) there, so Path.toFile() throws UnsupportedOperationException during
+        // ReloadableResourceManager.createReload (measured: net.optifine.util.ResUtils.collectFiles ->
+        // jdk.nio.zipfs.ZipPath.toFile). The method already returns an empty array when the File is null, so the
+        // zip-backed root is turned into null and the scan simply skips that pack.
+        if (dottedClassName.equals("net.optifine.util.ResUtils")) {
+            window += neutraliseZipPathToFile(node);
+        }
         if (rewritten == 0 && ambient == 0 && window == 0) return classBytes;
         if (rewritten > 0) {
             System.out.println("[OptiForge] compat fix in " + dottedClassName
@@ -192,4 +200,64 @@ public final class CompatFixes {
             System.out.println("[OptiForge] bypassed the nameplate event reflector (arity mismatch) x" + changed);
         }
         return changed;
-    }}
+    }
+    /**
+     * Replaces {@code Path.toFile()} with a call to {@link #toFileOrNull(Path)} inside
+     * {@code net.optifine.util.ResUtils}.
+     *
+     * <p>Why: on 26.3 OptiFine resolves resource-pack roots to a {@code File} and only supports the default
+     * filesystem. A mod resource pack is a jar, so its root is a {@code ZipPath} and {@code toFile()} throws
+     * {@code UnsupportedOperationException}, killing the launch during the first resource reload. The patched
+     * method already treats a null File as "nothing in this pack", which is the correct answer for a zip root.
+     *
+     * @return number of call sites rewritten
+     */
+    private static int neutraliseZipPathToFile(ClassNode node) {
+        int changed = 0;
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode instruction : method.instructions.toArray()) {
+                if (!(instruction instanceof MethodInsnNode)) continue;
+                MethodInsnNode call = (MethodInsnNode) instruction;
+                if (!"java/nio/file/Path".equals(call.owner) || !"toFile".equals(call.name)) continue;
+                MethodInsnNode replacement = new MethodInsnNode(Opcodes.INVOKESTATIC,
+                        "kynarain/cn/optiforge/CompatFixes", "toFileOrNull",
+                        "(Ljava/nio/file/Path;)Ljava/io/File;", false);
+                method.instructions.set(instruction, replacement);
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /** Returns the {@code File} behind {@code path}, or null when the path is not on the default filesystem. */
+    public static java.io.File toFileOrNull(java.nio.file.Path path) {
+        if (path == null) return null;
+        try {
+            if (!java.nio.file.FileSystems.getDefault().equals(path.getFileSystem())) return null;
+            return path.toFile();
+        } catch (RuntimeException unsupported) {
+            return null;
+        }
+    }
+
+    /**
+     * Compat pass for OptiFine's own classes, which are staged into the generated mod jar rather than transformed as
+     * game classes. Only the rules that are known to be needed there are applied.
+     *
+     * @param classBytes raw bytes from the OptiFine jar (already namespace-remapped)
+     * @param dottedName the class's dotted binary name
+     * @return the bytes to stage
+     */
+    public static byte[] applyToOwnClass(byte[] classBytes, String dottedName) {
+        if (!"net.optifine.util.ResUtils".equals(dottedName)) return classBytes;
+        ClassNode node = new ClassNode();
+        new org.objectweb.asm.ClassReader(classBytes).accept(node, 0);
+        int changed = neutraliseZipPathToFile(node);
+        if (changed == 0) return classBytes;
+        System.out.println("[OptiForge] compat fix in " + dottedName
+                + ": Path.toFile() -> null for non-default filesystems x" + changed);
+        org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+}
