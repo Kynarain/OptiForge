@@ -1656,3 +1656,21 @@ Forge 侧最新为 `26.3-66.1.9`。本地已装好 26.3 客户端与服务端，
 `base jar: 26.3.jar`、381 行日志、222 条 `[OptiFine]`、**0 崩溃**。
 
 新增 `tools/install-official-263.ps1` 负责这套安装（可换 `-Version` 重装）。
+
+### 1.0.6：26.x 的 Java 版本提示（针对 PCL 用 Java 27 的原生崩溃）
+
+用户用 PCL 启动 `26.3-Forge-pretest` 时报错，实际是 **JVM 原生崩溃**（不是 Java 异常）：
+
+```
+EXCEPTION_ACCESS_VIOLATION at StubRoutines::jbyte_disjoint_arraycopy_stub
+JRE version: Java 27.0+35      UseZGC=true      UseCompactObjectHeaders=true
+```
+
+游戏在 Java 27 上能启动、进了单人世界，约 4 分钟后在 Worker 线程的原生内存拷贝里崩掉；
+用项目自带的 JDK 25 跑同样的客户端 3.7 分钟无异常。MC 26.3 官方要求 Java 25。
+
+修改：`JarGuide` 增加一条检查——26.x 上运行时不等于 Java 25 时打印明确告警
+（已用 Java 27 离线探针验证会输出）。
+
+排查结论也写在这里：这类 `hs_err_pid*.log` 与 OptiForge/OptiFine 无关，直接换 Java 25
+并去掉 `-XX:+UseZGC -XX:+UseCompactObjectHeaders` 即可。

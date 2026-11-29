@@ -121,6 +121,15 @@ public final class JarGuide {
                         .append(expected).append(" but this jar is the ").append(artifact).append(" artifact");
             }
         }
+        // 26.x targets Java 25. Newer JVMs may start the game and then die natively (measured on Java 27 with ZGC and
+        // compact object headers), so say so plainly instead of leaving the user with an hs_err file.
+        if (mcVersion != null && mcVersion.startsWith("26.") && java != 0 && java != 25) {
+            odd = true;
+            if (message.length() > 0) message.append("; ");
+            message.append("Minecraft ").append(mcVersion).append(" runs on Java 25 but this JVM is Java ")
+                    .append(java).append(" - 26.x on newer JVMs has crashed natively (Java 27 with")
+                    .append(" -XX:+UseZGC -XX:+UseCompactObjectHeaders), so point the launcher at a Java 25 runtime");
+        }
         if (!odd) return false;
         String line = "[OptiForge] WARNING: " + message + "\n";
         System.out.println(line.trim());
