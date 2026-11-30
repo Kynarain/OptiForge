@@ -229,6 +229,66 @@ public final class CompatFixes {
         return changed;
     }
 
+
+    /**
+     * Inserts a log call at the start of {@code IGuiScreenOF.mouseClicked(MouseButtonEvent, boolean)}.
+     *
+     * @return number of methods instrumented (0 or 1)
+     */
+    private static int instrumentGuiClick(ClassNode node) {
+        for (MethodNode method : node.methods) {
+            if (!"mouseClicked".equals(method.name) || method.instructions.size() == 0) continue;
+            if (!method.desc.startsWith("(Lnet/minecraft/client/input/MouseButtonEvent;")) continue;
+            org.objectweb.asm.tree.InsnList probe = new org.objectweb.asm.tree.InsnList();
+            probe.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 0));
+            probe.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 1));
+            probe.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 0));
+            probe.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEINTERFACE,
+                    "net/optifine/gui/IGuiScreenOF", "getButtonList", "()Ljava/util/List;", true));
+            probe.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEINTERFACE,
+                    "java/util/List", "size", "()I", true));
+            probe.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESTATIC,
+                    "kynarain/cn/optiforge/CompatFixes", "logGuiClick",
+                    "(Ljava/lang/Object;Ljava/lang/Object;I)V", false));
+            method.instructions.insert(probe);
+            return 1;
+        }
+        return 0;
+    }
+
+    /**
+     * True when the GUI click probe should be compiled into the staged OptiFine GUI classes: either
+     * {@code -Doptiforge.debugGui=true} or the marker file {@code <game dir>/optiforge/debug-gui.txt}.
+     */
+    private static boolean guiDebugEnabled() {
+        if (Boolean.getBoolean("optiforge.debugGui")) return true;
+        java.nio.file.Path gameDir = OptifinePack.activeGameDir;
+        return gameDir != null && java.nio.file.Files.exists(gameDir.resolve("optiforge").resolve("debug-gui.txt"));
+    }
+
+    /** Diagnostic sink: appends one line per click to {@code <game dir>/optiforge/gui-debug.txt}. */
+    public static void logGuiClick(Object screen, Object event, int buttonCount) {
+        String name = screen == null ? "null" : screen.getClass().getName();
+        String line = "gui click screen=" + name + " event=" + event + " buttons=" + buttonCount;
+        System.out.println("[OptiForge] " + line);
+        java.nio.file.Path gameDir = OptifinePack.activeGameDir;
+        if (gameDir == null) return;
+        java.nio.file.Path file = gameDir.resolve("optiforge").resolve("gui-debug.txt");
+        try {
+            java.nio.file.Files.createDirectories(file.getParent());
+            long size = java.nio.file.Files.exists(file) ? java.nio.file.Files.size(file) : 0L;
+            String mode = size > 256 * 1024 ? "w" : "a";
+            if ("w".equals(mode)) {
+                java.nio.file.Files.write(file, new byte[0]);
+            }
+            java.nio.file.Files.write(file,
+                    (line + System.lineSeparator()).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (Exception ignored) {
+            // diagnostics only
+        }
+    }
+
     /** Returns the {@code File} behind {@code path}, or null when the path is not on the default filesystem. */
     public static java.io.File toFileOrNull(java.nio.file.Path path) {
         if (path == null) return null;
@@ -249,13 +309,19 @@ public final class CompatFixes {
      * @return the bytes to stage
      */
     public static byte[] applyToOwnClass(byte[] classBytes, String dottedName) {
-        if (!"net.optifine.util.ResUtils".equals(dottedName)) return classBytes;
         ClassNode node = new ClassNode();
         new org.objectweb.asm.ClassReader(classBytes).accept(node, 0);
-        int changed = neutraliseZipPathToFile(node);
+        int changed = 0;
+        if ("net.optifine.util.ResUtils".equals(dottedName)) {
+            changed += neutraliseZipPathToFile(node);
+        }
+        // Opt-in diagnostic for "OptiFine GUI buttons do nothing" reports: shows whether the click even reaches
+        // OptiFine's interface default and how many buttons it sees.
+        if (guiDebugEnabled() && "net.optifine.gui.IGuiScreenOF".equals(dottedName)) {
+            changed += instrumentGuiClick(node);
+        }
         if (changed == 0) return classBytes;
-        System.out.println("[OptiForge] compat fix in " + dottedName
-                + ": Path.toFile() -> null for non-default filesystems x" + changed);
+        System.out.println("[OptiForge] own-class pass in " + dottedName + ": " + changed + " edit(s)");
         org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();

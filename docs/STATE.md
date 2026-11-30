@@ -1703,3 +1703,21 @@ JRE version: Java 27.0+35      UseZGC=true      UseCompactObjectHeaders=true
 处理：把 1.0.4–1.0.7 的内容合并成 **1.1.0** 发布；描述里把
 "Fixed in 1.0.4/1.0.5" 改成 "Base jar selection (1.1.0)" / "26.3 support (1.1.0)"，
 方法体级合并的目标改成"后续版本"。旧的 1.0.4–1.0.7 标签保留（已发布、可回退），不再追加内容。
+
+### 1.1.1：修掉"OptiFine 视频设置按钮没反应"的真正原因（残留的 staged jar）
+
+用户报告 26.3 上视频设置里的 Quick Info / Details / Quality / Animations / Performance / Vanilla / Other / Done
+点了没反应。逐层检查后（`IGuiScreenOF.mouseClicked` 是 interface default、`Screen`/`ForgeScreen`/`OptionsSubScreen`
+都没有覆盖它、26.2 与 26.3 的该方法字节一致、按钮确实通过 `addRenderableWidget` 进 children），点击链路本身是通的；
+加探针后发现 `gui-debug.txt` 根本没生成——但探针确实编进了 `IGuiScreenOF`。
+
+真正原因：实例的 `mods/` 里同时躺着**旧版本生成的 staged jar**（`OptiForge-1.0.6-classes.jar`）和当前版本，
+OptiFine 的自有 GUI/渲染类来自旧 jar，而被补丁的游戏类来自新 pack，两半对不上 → 界面能显示、点击无效。
+清理 mods/ 里的旧 staged jar 并让 pack 重建后，问题消失。
+
+修法（工具自己清理，不再依赖用户）：`writeLibraryMod` 在写新 staged jar 时，删除 `mods/OptiForge-*-classes.jar`
+中除当前目标外的所有文件，并在 `diagnose.txt` 里记录。
+
+顺带保留的调试设施：`optiforge/debug-gui.txt` 存在（或 `-Doptiforge.debugGui=true`）时，
+`IGuiScreenOF.mouseClicked` 会被插入探针，每次点击写一行到 `optiforge/gui-debug.txt`——因为 PCL 不把 mod 的
+stdout 写进 `latest.log`，文件是可靠通道。

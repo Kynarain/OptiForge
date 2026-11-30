@@ -106,6 +106,9 @@ public final class OptifinePack {
     public static volatile String mcVersion = "";
     public static volatile String forgeVersion = "";
 
+    /** Game directory of the current pack build; used by diagnostics that write files. */
+    public static Path activeGameDir;
+
     /**
      * URL for one of OptiFine's own classes.
      *
@@ -652,6 +655,7 @@ public final class OptifinePack {
         // Threaded through instead of a static field: the version has to be known at the moment the pack is
         // built, and the first build can happen before the service has parsed the launch arguments.
         mcVersion = mcVersionForFixes == null ? "" : mcVersionForFixes;
+        activeGameDir = gameDir;
         String key = key(optifineJar, baseJar);
         Path cacheRoot = gameDir == null ? null : gameDir.resolve("optiforge").resolve("pack").resolve(key);
         SrgRemap remap = null;
@@ -989,6 +993,11 @@ public final class OptifinePack {
         Path mods = gameDir.resolve("mods");
         Files.createDirectories(mods);
         Path target = mods.resolve(stagedJarName());
+        // Remove staged jars from earlier OptiForge versions. Leaving them behind is not harmless: the game then loads
+        // OptiFine's own GUI/renderer classes from the stale jar while the patched game classes come from the current
+        // pack, and the mismatch shows up as "nothing reacts" in OptiFine's screens. Measured on 26.3: a leftover
+        // OptiForge-1.0.6-classes.jar next to 1.1.0 made every Video Settings button dead until mods/ was cleaned.
+        removeStaleStagedJars(mods, target, notes);
         notes.append("staging notice mod ").append(target.getFileName()).append('\n');
         String toml = modToml();
         Path tmp = mods.resolve(target.getFileName() + ".tmp");
@@ -1131,6 +1140,25 @@ public final class OptifinePack {
                     .append(assetsJar.getFileName()).append(", ").append(failed).append(" failure(s)\n");
         } catch (IOException e) {
             notes.append("OptiFine asset payloads skipped: ").append(e).append('\n');
+        }
+    }
+
+
+    /** Deletes {@code OptiForge-*-classes.jar} files in {@code mods} other than {@code keep}. */
+    private static void removeStaleStagedJars(Path mods, Path keep, StringBuilder notes) {
+        try (java.nio.file.DirectoryStream<Path> stream =
+                     java.nio.file.Files.newDirectoryStream(mods, "OptiForge-*-classes.jar")) {
+            for (Path candidate : stream) {
+                if (sameFile(candidate, keep)) continue;
+                try {
+                    java.nio.file.Files.delete(candidate);
+                    notes.append("removed stale staged jar: ").append(candidate.getFileName()).append('\n');
+                } catch (IOException ignored) {
+                    notes.append("could not remove stale staged jar: ").append(candidate.getFileName()).append('\n');
+                }
+            }
+        } catch (IOException ignored) {
+            // mods/ unreadable: nothing to clean
         }
     }
 
