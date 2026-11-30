@@ -4,7 +4,7 @@
 
 > OptiFine on Forge, with Forge Mod Loader loaded alongside.
 
-版本号遵循 SemVer（当前 `0.10.0`，见 `gradle.properties` 的 `mod_version_base`）。协议：[MPL 2.0](LICENSE)。
+版本号遵循 SemVer（当前见 `gradle.properties` 的 `mod_version_base`）：新增能力（新 MC 版本线、新兼容层）记 minor，行为修正记 patch，产物命名/装载协议变化记 major。协议：[MPL 2.0](LICENSE)。
 
 在 **Forge** 上加载 **OptiFine** 的模组 —— 和 OptiFabric 在 Fabric 上做的事一样，只是目标换成 Forge。
 重点是那些 OptiFine 官方标成 **`Forge N/A`（not compatible with Forge）** 的构建：`1.21`、`1.21.6`、
@@ -82,6 +82,14 @@ stderr 0 字节，且 OptiFine 自己打印 `Forge version: 5x`。其余版本�
 <https://optifine.net/downloads> 和"不要放 mods/"；点 "Yes" 直接打开该文件夹。游戏本身按原版 Forge 正常启动，
 不会崩。放好 OptiFine 后下次启动就不再提示。
 
+**关于版本号与文件名（SemVer）**
+
+- 代码版本只有一个：`MAJOR.MINOR.PATCH`，与 `gradle.properties` 的 `mod_version_base` 一致；同一版本下四份产物代码相同。
+- `-oldml` / `-legacy` / `-legacy17` 是**变体标记**（指明该产物用哪一代 Forge 加载机制），**不是 SemVer 的预发布标识**。
+  按规范本应写成 `+oldml` 这样的构建元数据，但 1.0.0 起产物名已冻结，改名属于破坏性变更，只能留到 major 版本处理，
+  因此这里保留旧名并在文档中说明语义。
+- CurseForge 上的逐版本文件名是 `OptiForge-Reforged-<版本>+mc<MC 版本>.jar`：`+mcX` 是标准的**构建元数据**，
+  不参与版本优先级；31/32 个文件共享同一个代码版本，区别只是内嵌的目标 MC 标记。
 **文件名与 mods 列表**（参考 OptiFabric 的命名）：
 - `OptiForge-<版本>.jar` → 放进 `mods/`，这是 OptiForge 本体（变换服务，不出现在 mod 列表）；
 - `OptiForge-<版本>-classes.jar` → 自动生成在 `mods/`，是 mod 列表里那个 **OptiForge**（modId `optiforge`，
