@@ -90,7 +90,13 @@ foreach ($line in $lines) {
     # The marker rewrite runs in Python: .NET's ZipArchive Update mode produced archives Java rejected with
     # "ZipException: invalid entry size", so entry-by-entry rewriting is delegated to tools/inject-target-marker.py.
     & $python 'tools\inject-target-marker.py' $source $target $line.mc $Project $Version
-    if ($LASTEXITCODE -ne 0) { throw "marker injection failed for $target" }    $manifest.Add([pscustomobject]@{
+    if ($LASTEXITCODE -ne 0) { throw "marker injection failed for $target" }
+    # 26.x runs unobfuscated and never reads the SRG->official table. Carrying 1.9 MB of f_12345_ style tokens into those
+    # files made CurseForge flag them as "obfuscated code or corrupt files", so drop the table and fix index.txt there.
+    if ($line.mc -like '26.*') {
+        & $python 'tools\strip-mappings.py' $target --drop '1.21-srg-to-official.tsv'
+        if ($LASTEXITCODE -ne 0) { throw "mapping strip failed for $target" }
+    }    $manifest.Add([pscustomobject]@{
         mc        = $line.mc
         file      = [System.IO.Path]::GetFileName($target)
         bytes     = (Get-Item $target).Length

@@ -1756,3 +1756,17 @@ ModLauncher 的 service 文件和 `optiforge/` 目录；对 CF 的 client-mod pr
 - 1.20.1（真实 `.minecraft` 布局）：118 条 `[OptiFine]`、0 崩溃、`patched 412 classes`、无 duplicate mod
 
 32 个逐版本文件全部带元数据（已逐个校验），zip 严格校验 59 entries / 0 bad。
+
+### 1.3.1：26.x 的 CF 文件去掉 1.89 MB 映射表（针对 CF 的 obfuscated 判定）
+
+1.3.0 加了 `mods.toml` 后 CurseForge 仍报 "failed processing, this could be caused due to obfuscated code or
+corrupt files" 并转人工审核。排查结论：jar 结构本身正常（42 个类、无嵌套 jar、严格校验全过），
+最大的非代码条目是 `optiforge/mappings/1.21-srg-to-official.tsv`（1.89 MB，内容全是 `f_12345_` / `m_231_`
+这类 SRG token），很容易被扫描器读成"混淆标识符"。
+
+26.x 是完全非混淆的，运行时 `pickMapping` 直接返回 not applicable，根本不需要这张表。
+处理：`make-cf-bundle.ps1` 对 26.x 文件调用 `tools/strip-mappings.py`，删除该表并把 `index.txt`
+里的 `1.21` 行一并去掉（index 记的是表 id 而不是文件名，第一版脚本漏了这一步，已修）。
+
+结果：26.1.2 / 26.2 / 26.3 的 CF 文件从 727 KB 降到 **156 KB**，其余 29 个文件不变。
+实测 26.3 用瘦身后的文件：221 条 `[OptiFine]`、`patched 579 classes, 0 failure(s)`、`mapping table: not applicable`、0 崩溃。
