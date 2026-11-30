@@ -135,7 +135,7 @@ stderr 0 字节，且 OptiFine 自己打印 `Forge version: 5x`。其余版本�
 | 1.16.5 | 进世界崩 `NPE at ClientWorld.getPartEntities`（实体拾取优化，字段为 null） | OptiFine 的补丁类替换了 Forge 已 binpatch 的类，而合并只做成员级、不做**方法体级**，Forge 写进构造器的初始化丢了 |
 | 1.13.2 | 进世界崩 `NPE at RenderChunkCache`（区块批处理，字段为 null） | 同上；该构建官方也标着 Forge N/A |
 
-修法是把 Forge 的 binpatch 方法体差量合并进 OptiFine 补丁类（1.1.0 目标），不是小修补。
+修法是把 Forge 的 binpatch 方法体差量合并进 OptiFine 补丁类（后续版本目标），不是小修补。
 
 **不支持**：
 

@@ -159,7 +159,7 @@ Versions not listed above have not been tested and are not claimed to work.
 - **1.16.5 and 1.13.2**: the game starts and OptiFine loads, but entering a world can crash inside OptiFine's
   patched classes — `ClientWorld.getPartEntities` on 1.16.5 and `RenderChunkCache` on 1.13.2. OptiFine's payload
   replaces classes that Forge has already binpatch-ed, and Forge's changes inside those classes are not fully
-  merged yet. Planned fix: 1.1.0.
+  merged yet. Planned for a later release.
 - **OptiFine `1.17.1 HD_U_G9`**: does not work. Its payload references pre-release MCP ids, and no public
   mapping for them exists. Use `HD_U_H1` on 1.17.1.
 - **1.20.2**: OptiFine itself fails against Forge 50 with `IllegalAccessError ForgeGui.f_291320_`, independently
@@ -171,9 +171,9 @@ Versions not listed above have not been tested and are not claimed to work.
   loaded.`; the build's `Shaders.loadShaderPack` contains an unconditional early return, and this is present
   without OptiForge as well.
 
-**Fixed in 1.0.5:** OptiFine 26.3 turns every resource-pack root into a `File`; a mod pack is jar-backed, so `Path.toFile()` threw `UnsupportedOperationException` during the first resource reload. OptiForge now patches that call inside OptiFine's own `ResUtils` (own classes get the compat pass too), and the scan treats a zip-backed root as "nothing in this pack".
+**26.3 support (1.1.0):** OptiFine 26.3 turns every resource-pack root into a `File`; a mod pack is jar-backed, so `Path.toFile()` threw `UnsupportedOperationException` during the first resource reload. OptiForge now patches that call inside OptiFine's own `ResUtils` (own classes get the compat pass too), and the scan treats a zip-backed root as "nothing in this pack".
 
-**Fixed in 1.0.4:** the base jar is chosen per era (26.x patches the unobfuscated vanilla jar, 1.17-1.21 patch the launcher profile jar) and access-transformer grants also match the readable name Forge writes in the comment. Before that, 1.21.x could die with `IllegalAccessError ... RenderPipelines.GUI_TEXTURED_SNIPPET` and 26.x builds could not be patched at all.
+**Base jar selection (1.1.0):** the base jar is chosen per era (26.x patches the unobfuscated vanilla jar, 1.17-1.21 patch the launcher profile jar) and access-transformer grants also match the readable name Forge writes in the comment. Before that, 1.21.x could die with `IllegalAccessError ... RenderPipelines.GUI_TEXTURED_SNIPPET` and 26.x builds could not be patched at all.
 
 ### Troubleshooting
 
