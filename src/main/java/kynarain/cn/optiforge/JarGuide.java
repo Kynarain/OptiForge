@@ -121,14 +121,17 @@ public final class JarGuide {
                         .append(expected).append(" but this jar is the ").append(artifact).append(" artifact");
             }
         }
-        // 26.x targets Java 25. Newer JVMs may start the game and then die natively (measured on Java 27 with ZGC and
-        // compact object headers), so say so plainly instead of leaving the user with an hs_err file.
+        // 26.x targets Java 25, but newer JVMs do run it (measured: Java 27 started 26.3 and joined a world). The one
+        // fatal crash seen so far happened on Java 27 with -XX:+UseZGC -XX:+UseCompactObjectHeaders, i.e. a JVM
+        // internals bug in an experimental configuration, not an incompatibility with the game. Say that precisely so
+        // the message is actionable instead of telling people their working setup is broken.
         if (mcVersion != null && mcVersion.startsWith("26.") && java != 0 && java != 25) {
             odd = true;
             if (message.length() > 0) message.append("; ");
-            message.append("Minecraft ").append(mcVersion).append(" runs on Java 25 but this JVM is Java ")
-                    .append(java).append(" - 26.x on newer JVMs has crashed natively (Java 27 with")
-                    .append(" -XX:+UseZGC -XX:+UseCompactObjectHeaders), so point the launcher at a Java 25 runtime");
+            message.append("Minecraft ").append(mcVersion).append(" officially targets Java 25 and this JVM is Java ")
+                    .append(java).append(" - newer JVMs do run it, but an hs_err_pid crash was reported on Java 27")
+                    .append(" with -XX:+UseZGC -XX:+UseCompactObjectHeaders; if you hit one, drop those experimental")
+                    .append(" flags or use a Java 25 runtime");
         }
         if (!odd) return false;
         String line = "[OptiForge] WARNING: " + message + "\n";

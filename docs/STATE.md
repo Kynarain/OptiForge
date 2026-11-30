@@ -1674,3 +1674,20 @@ JRE version: Java 27.0+35      UseZGC=true      UseCompactObjectHeaders=true
 
 排查结论也写在这里：这类 `hs_err_pid*.log` 与 OptiForge/OptiFine 无关，直接换 Java 25
 并去掉 `-XX:+UseZGC -XX:+UseCompactObjectHeaders` 即可。
+
+### 1.0.7：修正 26.x 的 Java 告警措辞（用户质疑 Java 向前兼容）
+
+用户指出"Java 不是有向前的兼容性吗"，核对属实：**Java 27 能正常运行 26.3**。实测对照（同一客户端、同一世界）：
+
+| 配置 | 结果 |
+|---|---|
+| Java 27，无实验参数 | 进世界，229 条 `[OptiFine]`，0 崩溃报告，0 hs_err |
+| Java 27 + `-XX:+UseZGC -XX:+UseCompactObjectHeaders` | 进世界，253 条 `[OptiFine]`，0 崩溃报告，0 hs_err（4.5 分钟内未复现） |
+
+用户那次 `hs_err_pid8020.log` 的崩溃是 JVM 内部错误
+（`EXCEPTION_ACCESS_VIOLATION at StubRoutines::jbyte_disjoint_arraycopy_stub`，发生在 Worker 线程做数组拷贝时），
+参数含 `-Xmx6144m -XX:+UseZGC -XX:+UseCompactObjectHeaders`；这两个都是实验特性，属于 JVM 自身缺陷而非版本不兼容，
+且是概率性的（本次未能复现）。
+
+结论：26.x 官方目标是 Java 25（原版 json 的 `javaVersion.component = java-runtime-epsilon`），但更高版本通常也能用。
+告警从"必须换 25"改成"官方目标是 25；更高版本可用；若出现 hs_err 崩溃，先去掉实验参数或换 25"。
