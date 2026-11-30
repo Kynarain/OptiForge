@@ -20,6 +20,9 @@ CurseForge 上已有同类做法（OptiFabric、Connector 等"需要用户自备
 
 ---
 
+> ⚠️ 2026-11-30 实测：CF 对**没有 mod 元数据**的 jar 会报
+> "The file failed processing, this could be caused due to obfuscated code or corrupt files" 并转人工审核。
+> 1.3.0 起产物内含 `META-INF/mods.toml`（1.13+）或 `mcmod.info`（≤1.12.2），请用 1.3.0 及以后的 jar 上传。
 ## 1. 创建项目（网页操作，约 5 分钟）
 
 1. 打开 <https://www.curseforge.com/minecraft/mc-mods> → `Add a Project`（或 <https://authors.curseforge.com/>）。

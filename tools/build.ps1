@@ -74,7 +74,42 @@ $out = Join-Path $libs "OptiForge-$Version.jar"
 $manifest = Join-Path $root ('build\MANIFEST.MF')
 $manifestText = "Manifest-Version: 1.0`r`nMain-Class: kynarain.cn.optiforge.Diagnose`r`nImplementation-Title: OptiForge`r`nImplementation-Version: $Version`r`nImplementation-Vendor: Kynarain`r`n`r`n"
 [System.IO.File]::WriteAllText($manifest, $manifestText, (New-Object System.Text.ASCIIEncoding))
-& $jarTool --create --file $out --manifest $manifest -C $classes .
+# Mod metadata: CurseForge's client-mod processor needs something to identify, and a jar with only a manifest and a
+# service file reads as an opaque archive. The jar still declares ITransformationService, so Forge keeps treating it as a
+# service rather than as a mod; this entry is metadata for CurseForge and for people unpacking the jar.
+$meta = Join-Path $root 'build\jar-meta'
+Remove-Item $meta -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path (Join-Path $meta 'META-INF') | Out-Null
+$modsToml = @"
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MPL 2.0"
+issueTrackerURL="https://github.com/Kynarain/OptiForge/issues"
+
+[[mods]]
+modId="optiforge"
+version="$Version"
+displayName="OptiForge"
+logoFile="optiforge/optiforge_icon.png"
+description='''Loads OptiFine on Forge, including OptiFine builds that are marked "Forge N/A". Put your own OptiFine jar
+into the optiforge/ folder and this mod delivers its patched classes to Forge. OptiFine is not included.'''
+
+[[dependencies.optiforge]]
+modId="forge"
+mandatory=true
+versionRange="[1,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.optiforge]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.13,)"
+ordering="NONE"
+side="CLIENT"
+"@
+[System.IO.File]::WriteAllText((Join-Path $meta 'META-INF\mods.toml'), $modsToml, (New-Object System.Text.UTF8Encoding($false)))
+& $jarTool --create --file $out --manifest $manifest -C $classes . -C $meta .
 if ($LASTEXITCODE -ne 0) { throw "jar failed with exit code $LASTEXITCODE" }
 
 Write-Host ("built {0} ({1} bytes)" -f $out, (Get-Item $out).Length)

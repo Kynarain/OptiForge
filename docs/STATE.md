@@ -1734,3 +1734,25 @@ stdout 写进 `latest.log`，文件是可靠通道。
 | CurseForge 文件 `+mc26.3` | 符合 SemVer：`+` 是构建元数据、不参与优先级，32 个文件共享同一代码版本 |
 
 README 增补"关于版本号与文件名（SemVer）"小节，明确变体标记不是预发布、以及逐版本文件用构建元数据。
+
+### 1.3.0：给产物加 Forge mod 元数据（解决 CurseForge 的 failed processing）
+
+CurseForge 对 `OptiForge-Reforged-1.2.0-mc26.3.jar` 报
+"The file failed processing, this could be caused due to obfuscated code or corrupt files" 并转人工审核。
+
+先排除了"文件真的坏"：自写的严格校验（每个条目的声明大小、CRC、class 魔数）全部通过，
+`check-jars.py` / Java 读取也正常。真正的问题是产物里**没有任何 mod 元数据**——只有 `META-INF/MANIFEST.MF`、
+ModLauncher 的 service 文件和 `optiforge/` 目录；对 CF 的 client-mod processor 来说无法识别成 mod，
+再叠加一个 1.9 MB 的映射表数据文件，就落进了"疑似混淆/损坏"的判定。
+
+修法：四份产物都带上正规元数据
+
+- `OptiForge-<ver>.jar`、`-oldml`：`META-INF/mods.toml`（modId `optiforge`、displayName、logoFile、依赖 forge/minecraft）
+- `-legacy`、`-legacy17`：`mcmod.info`（Forge ≤1.12.2 读这个，CF 也认）
+
+**不影响装载**：产物仍声明 `ITransformationService`，Forge 继续把它当变换服务（不进 mod 发现），
+所以不会和自动生成的 `OptiForge-<ver>-classes.jar` 冲突。实测：
+- 26.3：221 条 `[OptiFine]`、0 崩溃
+- 1.20.1（真实 `.minecraft` 布局）：118 条 `[OptiFine]`、0 崩溃、`patched 412 classes`、无 duplicate mod
+
+32 个逐版本文件全部带元数据（已逐个校验），zip 严格校验 59 entries / 0 bad。

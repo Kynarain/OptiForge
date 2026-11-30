@@ -133,7 +133,25 @@ FMLCorePluginContainsFMLMod: false
 
 "@
 [System.IO.File]::WriteAllText($manifest, $manifestText, (New-Object System.Text.ASCIIEncoding))
-& $jarTool --create --file $out --manifest $manifest -C $classes .
+# mcmod.info is what Forge <=1.12.2 reads; CurseForge's client-mod processor recognises it too.
+$meta = Join-Path $root 'build\jar-meta-legacy'
+Remove-Item $meta -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $meta | Out-Null
+$mcmod = @"
+[{
+  "modid": "optiforge",
+  "name": "OptiForge",
+  "description": "Loads OptiFine on Forge, including OptiFine builds that are marked Forge N/A. Put your own OptiFine jar into the optiforge/ folder.",
+  "version": "$Version",
+  "mcversion": "1.8.9-1.12.2",
+  "authorList": ["Kynarain"],
+  "credits": "OptiFine by sp614x",
+  "logoFile": "optiforge/optiforge_icon.png",
+  "url": "https://github.com/Kynarain/OptiForge"
+}]
+"@
+[System.IO.File]::WriteAllText((Join-Path $meta 'mcmod.info'), $mcmod, (New-Object System.Text.UTF8Encoding($false)))
+& $jarTool --create --file $out --manifest $manifest -C $classes . -C $meta .
 if ($LASTEXITCODE -ne 0) { throw "jar failed with exit code $LASTEXITCODE" }
 
 Write-Host ("built {0} ({1} bytes, Java 8 bytecode)" -f $out, (Get-Item $out).Length)
@@ -190,7 +208,25 @@ FMLCorePluginContainsFMLMod: false
 
 "@
 [System.IO.File]::WriteAllText($manifest17, $manifestText17, (New-Object System.Text.ASCIIEncoding))
-& $jarTool --create --file $out17 --manifest $manifest17 -C $stage17 .
+# mcmod.info for 1.7.10 as well: Forge 1.7.10 reads it, and CurseForge's processor recognises it as mod metadata.
+$meta17 = Join-Path $root 'build\jar-meta-legacy17'
+Remove-Item $meta17 -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $meta17 | Out-Null
+$mcmod17 = @"
+[{
+  "modid": "optiforge",
+  "name": "OptiForge",
+  "description": "Loads OptiFine on Forge, including OptiFine builds that are marked Forge N/A. Put your own OptiFine jar into the optiforge/ folder.",
+  "version": "$Version",
+  "mcversion": "1.7.10",
+  "authorList": ["Kynarain"],
+  "credits": "OptiFine by sp614x",
+  "logoFile": "optiforge/optiforge_icon.png",
+  "url": "https://github.com/Kynarain/OptiForge"
+}]
+"@
+[System.IO.File]::WriteAllText((Join-Path $meta17 'mcmod.info'), $mcmod17, (New-Object System.Text.UTF8Encoding($false)))
+& $jarTool --create --file $out17 --manifest $manifest17 -C $stage17 . -C $meta17 .
 if ($LASTEXITCODE -ne 0) { throw "jar failed with exit code $LASTEXITCODE" }
 
 Write-Host ("built {0} ({1} bytes, Java 8 bytecode, FMLCorePlugin 1.7.10)" -f $out17, (Get-Item $out17).Length)

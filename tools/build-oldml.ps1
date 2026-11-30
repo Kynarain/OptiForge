@@ -157,7 +157,41 @@ $manifestText = "Manifest-Version: 1.0`r`n" +
     "Implementation-Version: $Version`r`n" +
     "Implementation-Vendor: Kynarain`r`n`r`n"
 [System.IO.File]::WriteAllText($manifest, $manifestText, (New-Object System.Text.ASCIIEncoding))
-& $jarTool --create --file $jar --manifest $manifest -C $classes .
+# Mod metadata so CurseForge can identify the file (see tools/build.ps1 for the reasoning). 1.13-1.16.5 also reads
+# mods.toml; the jar keeps its service declaration, so Forge still treats it as a transformation service.
+$meta = Join-Path $root 'build\jar-meta-oldml'
+Remove-Item $meta -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path (Join-Path $meta 'META-INF') | Out-Null
+$modsToml = @"
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MPL 2.0"
+issueTrackerURL="https://github.com/Kynarain/OptiForge/issues"
+
+[[mods]]
+modId="optiforge"
+version="$Version"
+displayName="OptiForge"
+logoFile="optiforge/optiforge_icon.png"
+description='''Loads OptiFine on Forge, including OptiFine builds that are marked "Forge N/A". Put your own OptiFine jar
+into the optiforge/ folder and this mod delivers its patched classes to Forge. OptiFine is not included.'''
+
+[[dependencies.optiforge]]
+modId="forge"
+mandatory=true
+versionRange="[1,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.optiforge]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.13,)"
+ordering="NONE"
+side="CLIENT"
+"@
+[System.IO.File]::WriteAllText((Join-Path $meta 'META-INF\mods.toml'), $modsToml, (New-Object System.Text.UTF8Encoding($false)))
+& $jarTool --create --file $jar --manifest $manifest -C $classes . -C $meta .
 if ($LASTEXITCODE -ne 0) { throw "jar failed with exit code $LASTEXITCODE" }
 
 Write-Host ("built {0} ({1} bytes)" -f $jar, (Get-Item $jar).Length)
