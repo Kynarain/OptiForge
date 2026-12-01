@@ -1770,3 +1770,22 @@ corrupt files" 并转人工审核。排查结论：jar 结构本身正常（42 �
 
 结果：26.1.2 / 26.2 / 26.3 的 CF 文件从 727 KB 降到 **156 KB**，其余 29 个文件不变。
 实测 26.3 用瘦身后的文件：221 条 `[OptiFine]`、`patched 579 classes, 0 failure(s)`、`mapping table: not applicable`、0 崩溃。
+
+### 1.4.0：OptiFine 26.3 HD_U_K3_pre2 支持（含 1.3.2 未发布的瘦身改动）
+
+pre2 与 pre1 的补丁集合**完全相同**（各 2771 个 xdelta，无新增/移除），payload 对原版 26.3 jar 逐字节吻合
+（抽样 `VideoSettingsScreen`、`GameRenderer` 的 md5 与 `.md5` 声明一致）。
+
+实测（26.3-Forge-pretest，Java 25，Forge 66.1.9，专用服务器 quickPlay）：
+
+- `OptiFine_26.3_HD_U_K3_pre2` 正常加载
+- `patched 579 classes, 0 failure(s)`，own classes 765
+- 进世界 `Dev joined the game`，持续约 3.3 分钟
+- 437 行日志、230 条 `[OptiFine]`、**0 崩溃报告**
+
+注意一次踩坑：换掉 `optiforge/` 里的 OptiFine jar 后**首次启动仍加载旧版本**（Forge 在 pack 重建前就完成了
+mod 发现，staged classes jar 还是旧的），第二次启动才生效。以后换 OptiFine 构建需要启动两次，或先删
+`mods/OptiForge-*-classes.jar`。
+
+同步更新：matrix 的 26.3 行改为 pre2、CF 描述（中英）改为 pre2、
+26.x 的 CF 文件继续去掉两张映射表（149 KB，`index.txt` 清空）。1.3.2 未发布，其改动并入本版。

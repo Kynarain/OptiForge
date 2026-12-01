@@ -64,7 +64,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
                 key = line.split("\t")[0].strip()
                 if not key:
                     continue
-                if key in dropped_ids or Path(key).name in stripped_names:
+                if key in dropped_ids or Path(key).name in stripped_names or (key + ".tsv") in stripped_names:
                     continue
                 lines.append(line)
             data = ("\n".join(lines) + "\n").encode("utf-8")
