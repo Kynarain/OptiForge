@@ -1789,3 +1789,74 @@ mod 发现，staged classes jar 还是旧的），第二次启动才生效。以
 
 同步更新：matrix 的 26.3 行改为 pre2、CF 描述（中英）改为 pre2、
 26.x 的 CF 文件继续去掉两张映射表（149 KB，`index.txt` 清空）。1.3.2 未发布，其改动并入本版。
+
+### CurseForge 连续四次拒收的排查记录（1.2.0 → 1.4.0）
+
+现象：每次上传都得到同一句
+"The file failed processing, this could be caused due to obfuscated code or corrupt files"，并转人工审核。
+
+已排除的：
+- 压缩包结构：严格校验（条目声明大小 / CRC / class 魔数）全部通过，57 条目 0 问题
+- 缺少 mod 元数据：1.3.0 起已带 `META-INF/mods.toml`
+- 大体积映射表：1.3.1 起 26.x 文件已删掉两张 `.tsv`（727 KB → 150 KB，`index.txt` 清空）
+- 混淆类名：42 个类全在 `kynarain.cn.optiforge`，可读
+- 对比已通过审核的 `OptiForge-Reforged-1.0.4+mc26.2.jar`（从 mediafilez CDN 下载回来核对）：
+  同样是 42 个类、同样含 `OptifinePatcher` 的 `URLClassLoader`/`loadClass`，结构一致 → 内容差异不是充分条件
+
+未能排除的：
+- 26.3 + Forge 这个组合在 CF 侧的版本/加载器支持（JEI / Architectury / Cloth Config / Catalogue
+  的 26.x 文件都只有 NeoForge 与 Fabric，没有 Forge；但本项目 1.0.4 的 26.2 + Forge 是通的）
+- CF 侧 11 月后的自动扫描策略变化（本项目 10 月上传的文件通过审核）
+
+下一步：按 CF 支持文档要求提交工单，附确切拒收信息与文件哈希；必要时上传 26.2 文件做对照实验，
+或做一个去掉 `URLClassLoader`（改用自研 VCDIFF 解码）的版本。工单草稿见 `docs/CF-SUPPORT-TICKET.txt`。
+
+### OptiFine 26.3 K3_pre3：判定为 NeoForge 目标，Forge 侧暂不可用
+
+下载：pre3 = 8,084,383 字节；补丁集合 2775 个 xdelta（比 pre2 多 4、少 2），新增/替换的都是
+`com/mojang/renderpearl/**`（26.3 新的渲染管线 API）。对原版 26.3 jar 的 md5 抽样校验全部吻合，
+`CommandEncoderBackend`、`RenderPassBackend`、`FrameBufferAttachment` 三个新补丁的 md5 完全一致。
+
+但在 Forge 26.3 上启动失败：
+
+    java.lang.NoClassDefFoundError: net/neoforged/neoforge/client/pipeline/PipelineModifierStack
+      at com.mojang.blaze3d.systems.RenderSystem.<clinit>
+
+把 OptiFine 自带的 61 个 `notch/net/neoforged/**` 类补进 staged jar 后，前进到下一层错误：
+
+    java.lang.VerifyError: Bad invokespecial instruction: interface method to invoke is not in a direct superinterface
+      Location: net/minecraft/world/entity/Mob.lambda$jumpInFluid$0(net/neoforged/neoforge/fluids/FluidType)V
+
+根因：pre3 的补丁是**按 NeoForge 运行时编译**的。它假设 NeoForge 把 `ILivingEntityExtension` 等接口注入到
+`LivingEntity`/`Mob` 等游戏类上（NeoForge 自己的补丁这么做），因此补丁出来的 `Mob` 里有
+`ILivingEntityExtension.super.jumpInFluid(...)` 这类 `invokespecial`，而 `Mob` 的 implements 列表里没有该接口，
+字节码校验直接失败。pack 里有 32 个类引用了 `net/neoforged/**`。
+
+pre3 的 `srg/` 下只有 766 个 `net/optifine/**` 自有类，没有 `srg/net/minecraft/.../Mob.class` 完整类，
+也没有 `srg/net/neoforged/**`，即它并不自带法解决接口注入问题。
+
+结论：pre3 面向 NeoForge 26.3；要在 Forge 上用它需要一层 NeoForge 兼容垫片（给被打补丁的类补上缺失接口 +
+stage NeoForge API 类），属于新的工作量，不是换 jar 能解决。26.3 的 Forge 侧继续用 pre2（已验证进世界）。
+测试客户端已回滚到 pre2。
+
+### OptiFine 26.3 K3_pre3：NeoForge 垫片可行但有边界（1.5.0 未发布）
+
+进展（1.5.0 分支代码，未发版）：
+1. `CompatFixes` 新增「缺接口补齐」：扫描 `invokespecial` 的接口默认方法调用，把缺失接口加进类
+   （pre3 上只有 `Mob` → `ILivingEntityExtension` 一处）
+2. `writeOwnClasses` 把 OptiFine 自带的 61 个 `notch/net/neoforged/**` 作为自有类 stage 成 `net/neoforged/**`
+3. 追加一条定点垫片：`PacketProcessor$ListenerAndPacket implements QueuedPacket`
+
+结果：pre3 **能启动**（310 条 `[OptiFine]`、0 崩溃），也能 **进服务器**（`Dev joined the game`）。随后在渲染帧崩溃：
+
+    NullPointerException: Cannot invoke "Int2ObjectMap.values()" because "this.partEntities" is null
+      at ClientLevel.getPartEntities(ClientLevel.java:1267) -> Level.getEntities -> Minecraft.pick
+
+`partEntities` 是 **Forge 自己的 ClientLevel** 才有的字段（multipart entity），而 26.x 上我们服务的是
+基于**原版** jar 打补丁的 ClientLevel（OptiFine 的补丁），两者结构不一致，Forge 侧的初始化被覆盖掉。
+
+结论：NeoForge 垫片这条路线可行（启动、进服都过了），但要真正可玩还差「Forge 类与 OptiFine 补丁类的结构合并」
+这一层——26.x 用原版 jar 当基准正是为了避免 Forge binpatch 的坏字节，代价就是 Forge 新增字段/初始化会丢。
+继续做需要评估：是按类把 Forge 的字段/初始化合并回补丁类，还是对少数关键类（ClientLevel）改用 Forge jar 打补丁并验证 md5。
+
+当前决定：26.3 的 Forge 侧继续用 **pre2**（已验证进世界）；pre3 的探索代码留在 1.5.0（未发布），测试客户端已回滚 pre2。

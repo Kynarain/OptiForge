@@ -105,7 +105,13 @@ public final class CompatFixes {
         if (dottedClassName.equals("net.optifine.util.ResUtils")) {
             window += neutraliseZipPathToFile(node);
         }
-        if (rewritten == 0 && ambient == 0 && window == 0) return classBytes;
+        // OptiFine 26.3 K3_pre3+ is compiled against NeoForge: its patches call interface defaults like
+        // ILivingEntityExtension.super.jumpInFluid(...) from game classes, relying on NeoForge's own patches having
+        // added that interface. Applied to vanilla bytes the JVM rejects the class with "VerifyError: Bad
+        // invokespecial instruction: interface method to invoke is not in a direct superinterface", so add the
+        // interface the call names. Measured on pre3: exactly one class (Mob) needs it.
+        int shimmed = addMissingSuperinterfaces(node, dottedClassName);
+        if (rewritten == 0 && ambient == 0 && window == 0 && shimmed == 0) return classBytes;
         if (rewritten > 0) {
             System.out.println("[OptiForge] compat fix in " + dottedClassName
                     + ": withDefaultNamespace -> parse x" + rewritten);
@@ -121,6 +127,38 @@ public final class CompatFixes {
         org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+
+    /**
+     * Adds the interface named by an {@code invokespecial} interface call to the class' {@code implements} list when it
+     * is missing - the shape OptiFine 26.3 pre3+ produces on a non-NeoForge runtime.
+     *
+     * @return number of interfaces added
+     */
+    private static int addMissingSuperinterfaces(ClassNode node, String dottedClassName) {
+        java.util.Set<String> direct = new java.util.HashSet<>(node.interfaces);
+        java.util.Set<String> missing = new java.util.LinkedHashSet<>();
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (!(instruction instanceof MethodInsnNode)) continue;
+                MethodInsnNode call = (MethodInsnNode) instruction;
+                if (call.getOpcode() != Opcodes.INVOKESPECIAL || !call.itf) continue;
+                if (call.owner.startsWith("net/neoforged/")) missing.add(call.owner);
+            }
+        }
+        // Structural shims OptiFine 26.3 pre3+ relies on: its PacketProcessor patch casts every queued item to
+        // QueuedPacket and calls handle(). Vanilla's PacketProcessor$ListenerAndPacket already has handle(), so the
+        // interface only has to be declared (measured: ClassCastException at PacketProcessor.processQueuedPackets).
+        if ("net.minecraft.network.PacketProcessor$ListenerAndPacket".equals(dottedClassName)) {
+            missing.add("net/neoforged/neoforge/network/handling/QueuedPacket");
+        }
+        missing.removeAll(direct);
+        for (String itf : missing) {
+            node.interfaces.add(itf);
+            System.out.println("[OptiForge] neoforge shim in " + dottedClassName + ": added " + itf);
+        }
+        return missing.size();
     }
 
     /**
