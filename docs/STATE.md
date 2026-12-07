@@ -1789,3 +1789,25 @@ mod 发现，staged classes jar 还是旧的），第二次启动才生效。以
 
 同步更新：matrix 的 26.3 行改为 pre2、CF 描述（中英）改为 pre2、
 26.x 的 CF 文件继续去掉两张映射表（149 KB，`index.txt` 清空）。1.3.2 未发布，其改动并入本版。
+
+### pre3 的 NeoForge 垫片：可行性结论（量化）
+
+走通的部分（分支 `experiment/pre3-neoforge-shim`，提交 341f6ec）：
+1. 缺失接口补齐（`Mob` → `ILivingEntityExtension`）
+2. stage OptiFine 自带的 NeoForge API 类（61 个）
+3. `PacketProcessor$ListenerAndPacket implements QueuedPacket`
+4. **Forge 成员叠加**：从 `forge-26.3-66.1.9-client.jar` 把 Forge 注入的字段/方法叠回 OptiFine 补丁类
+   （实测恢复 61 个类；修掉 `ClientLevel.partEntities` 的 NPE）
+5. `BlockEntity.invalidateCapabilities()` 空实现
+
+结果：pre3 能启动（310 条 `[OptiFine]`）、能进服务器，但每次渲染推进都会撞到下一个 NeoForge-only API：
+
+    NoSuchMethodError: BlockState.shouldDisplayFluidOverlay(BlockAndLightGetter, BlockPos, FluidState)
+      at FluidRenderer.tesselate
+
+规模量化（`tools/NeoCallScan.java`，对 Forge 客户端 jar 比对补丁类的调用点）：
+**1268 个 Forge 侧不存在的调用点**（含继承误报，但真实缺口仍是数百个），且不少需要语义实现而非空桩
+（例如 `shouldDisplayFluidOverlay` 必须返回正确布尔值，`partEntities` 这类状态需要真实初始化）。
+
+结论：pre3 实际上是 **NeoForge 专用构建**，在 Forge 上做兼容垫片的工作量相当于重写一层 NeoForge API 兼容层，
+不是本项目的合理范围。26.3 的 Forge 侧继续钉 **pre2**。
