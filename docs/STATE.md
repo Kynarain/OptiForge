@@ -1811,3 +1811,23 @@ mod 发现，staged classes jar 还是旧的），第二次启动才生效。以
 
 结论：pre3 实际上是 **NeoForge 专用构建**，在 Forge 上做兼容垫片的工作量相当于重写一层 NeoForge API 兼容层，
 不是本项目的合理范围。26.3 的 Forge 侧继续钉 **pre2**。
+
+### 最新构建追踪（2026-12-10）：26.3 pre6 仍为 NeoForge 目标
+
+OptiFine 官方列表（optifine.net/downloads）当前最新：
+- 26.3：pre1…**pre6**（pre6 本地已有，8,089,456 字节）
+- 26.2：**pre5**（已支持）
+- 26.1.2：**pre2**（已支持）
+- 26.4：没有任何 OptiFine 构建；Forge 也还没有 26.4（index_26.4 返回 404）
+
+pre6 与 pre3 的补丁集合几乎相同（2775 个；新增 `ThrownTridentRenderer`，移除 `AbstractDebugChart`），
+仍自带 61 个 `net/neoforged/**` 类，`FluidRenderer` 补丁仍调用 NeoForge 的
+`BlockState.shouldDisplayFluidOverlay`。
+
+实验分支 `experiment/pre3-neoforge-shim`（提交 39b6aea）继续加了：
+- Forge 成员叠加的初始化修复（只拼简单 `new X()`，其余置默认值，`COMPUTE_MAXS`）
+- 空桩：`BlockEntity.invalidateCapabilities()`、`BlockState.isEmpty()->false`、
+  `BlockState.shouldDisplayFluidOverlay()->true`
+
+结果：pre6 能启动（244 条 `[OptiFine]`）、能进服务器，但进服后几秒内客户端停滞、连接掉线，且无崩溃报告
+（语义型空桩猜错会导致挂起而不是抛异常）。结论不变：pre3+ 需要完整的 NeoForge 兼容层，Forge 侧继续用 pre2。
