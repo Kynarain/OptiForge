@@ -55,7 +55,8 @@ final class ForgeOverlay {
             mine.methods.add(m);
             methods++;
         }
-        if (added.isEmpty() && methods == 0) return mineBytes;
+        int stubs = stubNeoForgeAssumedMethods(mine);
+        if (added.isEmpty() && methods == 0 && stubs == 0) return mineBytes;
 
         if (!added.isEmpty()) {
             for (MethodNode forgeInit : forge.methods) {
@@ -66,8 +67,6 @@ final class ForgeOverlay {
                 }
             }
         }
-        stubNeoForgeAssumedMethods(mine);
-
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         mine.accept(writer);
         return writer.toByteArray();
@@ -81,15 +80,40 @@ final class ForgeOverlay {
      * does not have (measured: NoSuchMethodError once a chunk with block entities loads). The call only clears Forge
      * capability caches, so a no-op is the correct shim.
      */
-    private static void stubNeoForgeAssumedMethods(ClassNode mine) {
-        if (!"net/minecraft/world/level/block/entity/BlockEntity".equals(mine.name)) return;
-        for (MethodNode m : mine.methods) {
-            if ("invalidateCapabilities".equals(m.name) && "()V".equals(m.desc)) return;
+    private static int stubNeoForgeAssumedMethods(ClassNode mine) {
+        int count = 0;
+        if ("net/minecraft/world/level/block/entity/BlockEntity".equals(mine.name)) {
+            count += stub(mine, "invalidateCapabilities", "()V", Opcodes.RETURN);
         }
-        MethodNode stub = new MethodNode(Opcodes.ACC_PUBLIC, "invalidateCapabilities", "()V", null, null);
-        stub.instructions.add(new org.objectweb.asm.tree.InsnNode(Opcodes.RETURN));
+        // NeoForge's IBlockStateExtension.shouldDisplayFluidOverlay defaults to true (show the overlay); Forge has no
+        // such method at all, and OptiFine's FluidRenderer patch calls it while tessellating blocks (measured:
+        // NoSuchMethodError on the first chunk once a world is entered).
+        if ("net/minecraft/world/level/block/state/BlockState".equals(mine.name)) {
+            // NeoForge's IBlockStateExtension.isEmpty(); Forge has no such method and OptiFine's LevelChunkSection patch
+            // calls it on every block update (measured: NoSuchMethodError as soon as chunks load). NeoForge's default is
+            // false, i.e. "not empty", which keeps the vanilla code path.
+            count += stub(mine, "isEmpty", "()Z", Opcodes.ICONST_0);
+            count += stub(mine, "shouldDisplayFluidOverlay",
+                    "(Lnet/minecraft/world/level/BlockAndLightGetter;Lnet/minecraft/core/BlockPos;"
+                            + "Lnet/minecraft/world/level/material/FluidState;)Z", Opcodes.ICONST_1);
+        }
+        return count;
+    }
+
+    private static int stub(ClassNode mine, String name, String desc, int returnOpcode) {
+        for (MethodNode m : mine.methods) {
+            if (name.equals(m.name) && desc.equals(m.desc)) return 0;
+        }
+        MethodNode stub = new MethodNode(Opcodes.ACC_PUBLIC, name, desc, null, null);
+        if (returnOpcode == Opcodes.ICONST_1 || returnOpcode == Opcodes.ICONST_0) {
+            stub.instructions.add(new org.objectweb.asm.tree.InsnNode(returnOpcode));
+            stub.instructions.add(new org.objectweb.asm.tree.InsnNode(Opcodes.IRETURN));
+        } else {
+            stub.instructions.add(new org.objectweb.asm.tree.InsnNode(returnOpcode));
+        }
         mine.methods.add(stub);
-        System.out.println("[OptiForge] stubbed BlockEntity.invalidateCapabilities()");
+        System.out.println("[OptiForge] stubbed " + mine.name + "." + name + desc);
+        return 1;
     }
 
     private static void spliceFieldInits(MethodNode source, MethodNode target, Set<String> fieldNames, String owner) {
