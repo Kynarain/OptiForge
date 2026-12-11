@@ -892,6 +892,8 @@ public final class OptifinePack {
         // ...). Patching vanilla bytes replaces Forge's class, so those members vanish and the game dies later with NPE
         // or NoSuchMethodError. Re-attach them from Forge's own client jar.
         List<Path> forgeJars = findForgeClientJars(gameDir, mcVersion, forgeVersion);
+        NeoInterfaceIndex neoInterfaces = (mcVersion != null && mcVersion.startsWith("26."))
+                ? NeoInterfaceIndex.fromOptifineJar(optifineJar) : null;
         if (mcVersion != null && mcVersion.startsWith("26.") && !forgeJars.isEmpty()) {
             int merged = 0;
             Map<String, byte[]> updates = new LinkedHashMap<>();
@@ -903,7 +905,7 @@ public final class OptifinePack {
                     try (InputStream in = forgeZip.getInputStream(ze)) {
                         forgeBytes = J8.readAll(in);
                     }
-                    byte[] mergedBytes = ForgeOverlay.overlay(entry.getValue(), forgeBytes);
+                    byte[] mergedBytes = ForgeOverlay.overlay(entry.getValue(), forgeBytes, neoInterfaces);
                     if (mergedBytes != entry.getValue()) {
                         updates.put(entry.getKey(), mergedBytes);
                         merged++;

@@ -31,7 +31,7 @@ final class ForgeOverlay {
     }
 
     /** @return the merged class, or the input when Forge added nothing */
-    static byte[] overlay(byte[] mineBytes, byte[] forgeBytes) {
+    static byte[] overlay(byte[] mineBytes, byte[] forgeBytes, NeoInterfaceIndex index) {
         ClassNode mine = new ClassNode();
         new ClassReader(mineBytes).accept(mine, 0);
         ClassNode forge = new ClassNode();
@@ -55,8 +55,9 @@ final class ForgeOverlay {
             mine.methods.add(m);
             methods++;
         }
+        int interfaces = addExtensionInterfaces(mine, forge, index);
         int stubs = stubNeoForgeAssumedMethods(mine);
-        if (added.isEmpty() && methods == 0 && stubs == 0) return mineBytes;
+        if (added.isEmpty() && methods == 0 && stubs == 0 && interfaces == 0) return mineBytes;
 
         if (!added.isEmpty()) {
             for (MethodNode forgeInit : forge.methods) {
@@ -80,6 +81,41 @@ final class ForgeOverlay {
      * does not have (measured: NoSuchMethodError once a chunk with block entities loads). The call only clears Forge
      * capability caches, so a no-op is the correct shim.
      */
+
+    /**
+     * Adds NeoForge extension interfaces a patched class is expected to implement.
+     *
+     * <p>OptiFine's patch calls methods like {@code BlockState.isEmpty()} or
+     * {@code BlockEntity.invalidateCapabilities()} that only exist because NeoForge mixes
+     * {@code IBlockStateExtension} / {@code IBlockEntityExtension} into those classes. The interfaces ship inside the
+     * OptiFine jar with real default bodies, so declaring them is both simpler and more correct than a stub.
+     *
+     * @return number of interfaces added
+     */
+    private static int addExtensionInterfaces(ClassNode mine, ClassNode forge, NeoInterfaceIndex index) {
+        if (index == null) return 0;
+        java.util.Set<String> already = new java.util.HashSet<>(mine.interfaces);
+        java.util.Set<String> forgeMethods = new java.util.HashSet<>();
+        for (MethodNode m : forge.methods) forgeMethods.add(m.name + m.desc);
+        java.util.Set<String> missing = new java.util.LinkedHashSet<>();
+        for (MethodNode m : mine.methods) {
+            for (AbstractInsnNode insn : m.instructions) {
+                if (!(insn instanceof org.objectweb.asm.tree.MethodInsnNode)) continue;
+                org.objectweb.asm.tree.MethodInsnNode call = (org.objectweb.asm.tree.MethodInsnNode) insn;
+                if (!mine.name.equals(call.owner)) continue;
+                if (forgeMethods.contains(call.name + call.desc)) continue;
+                String itf = index.interfaceFor(call.name, call.desc);
+                if (itf != null) missing.add(itf);
+            }
+        }
+        missing.removeAll(already);
+        for (String itf : missing) {
+            mine.interfaces.add(itf);
+            System.out.println("[OptiForge] neoforge extension interface on " + mine.name + ": " + itf);
+        }
+        return missing.size();
+    }
+
     private static int stubNeoForgeAssumedMethods(ClassNode mine) {
         int count = 0;
         if ("net/minecraft/world/level/block/entity/BlockEntity".equals(mine.name)) {
