@@ -1831,3 +1831,17 @@ pre6 与 pre3 的补丁集合几乎相同（2775 个；新增 `ThrownTridentRend
 
 结果：pre6 能启动（244 条 `[OptiFine]`）、能进服务器，但进服后几秒内客户端停滞、连接掉线，且无崩溃报告
 （语义型空桩猜错会导致挂起而不是抛异常）。结论不变：pre3+ 需要完整的 NeoForge 兼容层，Forge 侧继续用 pre2。
+
+### OptiFine 26.3 HD_U_K3（正式版）在 Forge 上不可用
+
+官方现已发布正式版 `OptiFine_26.3_HD_U_K3.jar`（8,097,078 字节，2783 个 xdelta，仍含 63 个 `net/neoforged/**` 类）。
+
+实测（26.3-Forge-pretest，Forge 66.1.9，OptiForge 1.4.0，pack `patched 585 classes, 0 failure(s)`）：
+
+    [main/FATAL] Failed to find class net/neoforged/neoforge/client/renderstate/BaseRenderState
+    java.lang.ClassNotFoundException: net.neoforged.neoforge.client.renderstate.BaseRenderState
+
+即与 pre3–pre6 同因：**K3 仍是 NeoForge 目标**。另证：K3 与 pre6 的 `FluidRenderer` 补丁结果 md5 完全相同
+（3a0863b1…），两者走同一条 NeoForge API 路径。
+
+结论：26.3 的 Forge 侧唯一可用构建仍是 **pre2**；K3 正式版的发布不改变这一点。
