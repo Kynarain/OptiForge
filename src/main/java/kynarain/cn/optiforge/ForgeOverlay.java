@@ -57,6 +57,7 @@ final class ForgeOverlay {
         }
         int interfaces = addExtensionInterfaces(mine, forge, index);
         int stubs = stubNeoForgeAssumedMethods(mine);
+        stubs += fixModelDataManager(mine);
         if (added.isEmpty() && methods == 0 && stubs == 0 && interfaces == 0) return mineBytes;
 
         if (!added.isEmpty()) {
@@ -108,12 +109,107 @@ final class ForgeOverlay {
                 if (itf != null) missing.add(itf);
             }
         }
+        // Forge already injects its own extension interfaces (IForgeBlockEntity, IForgeBlockState, ...); adding the
+        // NeoForge one as well makes both default methods compete (measured: IncompatibleClassChangeError, "Conflicting
+        // default methods: IBlockEntityExtension.onLoad / IForgeBlockEntity.onLoad"). Forge's interface wins; the few
+        // NeoForge-only methods it lacks are handled by the explicit stubs below instead.
+        missing.remove("net/neoforged/neoforge/common/extensions/IBlockEntityExtension");
         missing.removeAll(already);
         for (String itf : missing) {
             mine.interfaces.add(itf);
             System.out.println("[OptiForge] neoforge extension interface on " + mine.name + ": " + itf);
         }
         return missing.size();
+    }
+
+
+    private static int missingRun = 0;
+
+    /**
+     * NeoForge's SpriteSource has {@code run(ResourceManager, Output, Set)}; OptiFine 26.3 K3 is compiled against it
+     * (measured: NoSuchMethodError from SpriteSourceList.lambda$list$0 while building the sprite atlas). Forge only ever
+     * calls the two-argument form, so the three-argument default simply forwards to it and ignores the name filter.
+     */
+    private static int addSpriteSourceRun(ClassNode mine) {
+        for (MethodNode m : mine.methods) {
+            if ("run".equals(m.name) && m.desc.startsWith("(Lnet/minecraft/server/packs/resources/ResourceManager;"
+                    + "Lnet/minecraft/client/renderer/texture/atlas/SpriteSource$Output;Ljava/util/Set;")) {
+                return 0;
+            }
+        }
+        String desc = "(Lnet/minecraft/server/packs/resources/ResourceManager;"
+                + "Lnet/minecraft/client/renderer/texture/atlas/SpriteSource$Output;Ljava/util/Set;)V";
+        MethodNode stub = new MethodNode(Opcodes.ACC_PUBLIC, "run", desc, null, null);
+        stub.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        stub.instructions.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        stub.instructions.add(new VarInsnNode(Opcodes.ALOAD, 2));
+        stub.instructions.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEINTERFACE,
+                "net/minecraft/client/renderer/texture/atlas/SpriteSource", "run",
+                "(Lnet/minecraft/server/packs/resources/ResourceManager;"
+                        + "Lnet/minecraft/client/renderer/texture/atlas/SpriteSource$Output;)V", true));
+        stub.instructions.add(new org.objectweb.asm.tree.InsnNode(Opcodes.RETURN));
+        mine.methods.add(stub);
+        System.out.println("[OptiForge] shimmed SpriteSource.run(ResourceManager, Output, Set) -> 2-arg run");
+        return 1;
+    }
+
+
+    /**
+     * Makes ClientLevel.getModelDataManager() create the Forge manager on demand.
+     *
+     * <p>Forge's field is final and initialised as {@code new ModelDataManager(this)}; the overlay's simple-initialiser
+     * splice does not cover that shape, so the field (and its getter) ended up null: measured NPE from Forge's
+     * TerrainParticle.updateSprite the first time a block-breaking particle spawned.
+     */
+    private static int fixModelDataManager(ClassNode mine) {
+        if (!"net/minecraft/client/multiplayer/ClientLevel".equals(mine.name)) return 0;
+        String desc = "()Lnet/minecraftforge/client/model/data/ModelDataManager;";
+        MethodNode getter = null;
+        for (MethodNode m : mine.methods) {
+            if ("getModelDataManager".equals(m.name) && desc.equals(m.desc)) getter = m;
+        }
+        if (getter == null) return 0;
+        String forgeDesc = "Lnet/minecraftforge/client/model/data/ModelDataManager;";
+        boolean forgeField = false;
+        for (FieldNode f : mine.fields) {
+            if (!"modelDataManager".equals(f.name)) continue;
+            f.access &= ~Opcodes.ACC_FINAL;
+            if (forgeDesc.equals(f.desc)) forgeField = true;
+        }
+        if (!forgeField) {
+            FieldNode added = new FieldNode(Opcodes.ACC_PRIVATE, "modelDataManager", forgeDesc, null, null);
+            mine.fields.add(added);
+        }
+        getter.instructions.clear();
+        getter.tryCatchBlocks.clear();
+        getter.localVariables = null;
+        org.objectweb.asm.tree.InsnList code = getter.instructions;
+        org.objectweb.asm.tree.LabelNode present = new org.objectweb.asm.tree.LabelNode();
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        code.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETFIELD,
+                mine.name, "modelDataManager", "Lnet/minecraftforge/client/model/data/ModelDataManager;"));
+        code.add(new VarInsnNode(Opcodes.ASTORE, 1));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        code.add(new org.objectweb.asm.tree.JumpInsnNode(Opcodes.IFNONNULL, present));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        code.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.NEW,
+                "net/minecraftforge/client/model/data/ModelDataManager"));
+        code.add(new org.objectweb.asm.tree.InsnNode(Opcodes.DUP));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        code.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESPECIAL,
+                "net/minecraftforge/client/model/data/ModelDataManager", "<init>",
+                "(Lnet/minecraft/world/level/Level;)V", false));
+        code.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.PUTFIELD,
+                mine.name, "modelDataManager", "Lnet/minecraftforge/client/model/data/ModelDataManager;"));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        code.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETFIELD,
+                mine.name, "modelDataManager", "Lnet/minecraftforge/client/model/data/ModelDataManager;"));
+        code.add(new VarInsnNode(Opcodes.ASTORE, 1));
+        code.add(present);
+        code.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        code.add(new org.objectweb.asm.tree.InsnNode(Opcodes.ARETURN));
+        getter.maxLocals = Math.max(getter.maxLocals, 2);
+        return 1;
     }
 
     private static int stubNeoForgeAssumedMethods(ClassNode mine) {
@@ -124,6 +220,9 @@ final class ForgeOverlay {
         // NeoForge's IBlockStateExtension.shouldDisplayFluidOverlay defaults to true (show the overlay); Forge has no
         // such method at all, and OptiFine's FluidRenderer patch calls it while tessellating blocks (measured:
         // NoSuchMethodError on the first chunk once a world is entered).
+        if ("net/minecraft/client/renderer/texture/atlas/SpriteSource".equals(mine.name)) {
+            count += addSpriteSourceRun(mine);
+        }
         if ("net/minecraft/world/level/block/state/BlockState".equals(mine.name)) {
             // NeoForge's IBlockStateExtension.isEmpty(); Forge has no such method and OptiFine's LevelChunkSection patch
             // calls it on every block update (measured: NoSuchMethodError as soon as chunks load). NeoForge's default is

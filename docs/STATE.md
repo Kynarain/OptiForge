@@ -1860,3 +1860,23 @@ stage NeoForge API 类），属于新的工作量，不是换 jar 能解决。26
 继续做需要评估：是按类把 Forge 的字段/初始化合并回补丁类，还是对少数关键类（ClientLevel）改用 Forge jar 打补丁并验证 md5。
 
 当前决定：26.3 的 Forge 侧继续用 **pre2**（已验证进世界）；pre3 的探索代码留在 1.5.0（未发布），测试客户端已回滚 pre2。
+
+### 1.5.0 实验：OptiFine 26.3 K3 在 Forge 上首次进世界（垫片）
+
+本轮在 `experiment/pre3-neoforge-shim` 分支上修复的 NeoForge → Forge 差异：
+
+1. **扩展接口注入**（`NeoInterfaceIndex`）：从 OptiFine jar 的 `net/neoforged/**` 接口建方法签名索引，
+   补丁类里对 Forge 缺失方法的调用自动匹配到对应接口（用接口真实 default 实现，替代猜空桩）
+2. 跳过 `IBlockEntityExtension`：Forge 已有 `IForgeBlockEntity`，两者 default 冲突
+   （`IncompatibleClassChangeError: Conflicting default methods ... onLoad`）
+3. `SpriteSource.run(ResourceManager, Output, Set)` → 加 3 参 default 转调 2 参（NeoForge 的资源过滤参数）
+4. `ClientLevel` 的 Forge 版 `modelDataManager`：按名字去重时丢失（OptiFine 补丁类已有同名 NeoForge 版字段）；
+   改为按 name+desc 区分，并让 `getModelDataManager()` 懒创建（`new ModelDataManager(Level)`，Forge 26.3 构造器签名）
+
+实测（26.3-Forge-pretest，Forge 66.1.9，Java 25）：
+
+- `OptiFine_26.3_HD_U_K3` 正常加载，242 条 `[OptiFine]`
+- **进世界 3.7 分钟**（18:58:08 → 19:01:51，`Dev joined the game`）
+- **0 崩溃报告**
+
+结论：垫片路线可行。1.5.0 仍只在实验分支，main 保持 1.4.0（pre2 稳定）。
