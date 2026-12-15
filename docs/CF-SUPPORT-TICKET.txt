@@ -1,0 +1,42 @@
+Subject: File upload fails processing - OptiForge Reforged (project ID 1761570)
+
+Hello,
+
+I am the author of OptiForge Reforged (project 1761570,
+https://www.curseforge.com/minecraft/mc-mods/optiforge-reforged).
+
+Since 30 November every new file upload fails processing with:
+
+  "Your file <name>.jar has failed processing, this could be caused due to obfuscated code or corrupt files."
+  and the file is placed under manual review.
+
+Affected uploads, all for Minecraft 26.3 / Forge 66.1.9:
+
+  OptiForge-Reforged-1.2.0-mc26.3.jar
+  OptiForge-Reforged-1.3.0-mc26.3.jar
+  OptiForge-Reforged-1.3.1-mc26.3.jar
+  OptiForge-Reforged-1.4.0-mc26.3.jar   SHA-256 C2E44F2A368653E45B177232C8A12494B1DED7F86C56386996FBEACFA7E89BA2
+                                         (149,829 bytes, attached)
+
+What the jar is: a Forge ModLauncher transformation service
+(META-INF/services/cpw.mods.modlauncher.api.ITransformationService) that applies the user's own
+OptiFine jar to the game at launch. OptiFine itself is not distributed in the jar.
+
+Why I believe this is a false positive:
+  * 42 classes, all in package kynarain.cn.optiforge, plain readable names, no obfuscation;
+  * META-INF/mods.toml with modId "optiforge" is present in the 1.3.0+ files;
+  * no nested jars, no native libraries, no encrypted or packed payloads (57 entries total);
+  * a strict archive check passes (per-entry declared size, CRC32 and class magic all verified);
+  * the mod runs correctly on Forge 26.3-66.1.9: 579 classes patched, 0 failures, joined a server,
+    no crash reports.
+
+Earlier files of this project were accepted in October, e.g. OptiForge-Reforged-1.0.2+mc26.2.jar and
+OptiForge-Reforged-1.0.4+mc26.2.jar (26.2 / Forge), and they have the same archive structure and the
+same class set. The only later additions were smaller (a mods.toml and removing unused data files).
+
+Could you please tell me which processor is failing (MalwareProcessor / VerifyArchive /
+HashingProcessor / ClientModProcessor) and what its specific reason is? If Minecraft 26.3 with the
+Forge loader needs something extra on your side, please let me know as well. I can provide the exact
+jar bytes on request.
+
+Thank you!

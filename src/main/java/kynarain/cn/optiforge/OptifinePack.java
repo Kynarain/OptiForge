@@ -888,6 +888,35 @@ public final class OptifinePack {
                         .append(renumbered.size()).append(" patched class(es)\n");
             }
         }
+        // Forge adds members to classes OptiFine also patches (ClientLevel.partEntities, BlockEntity.invalidateCapabilities,
+        // ...). Patching vanilla bytes replaces Forge's class, so those members vanish and the game dies later with NPE
+        // or NoSuchMethodError. Re-attach them from Forge's own client jar.
+        List<Path> forgeJars = findForgeClientJars(gameDir, mcVersion, forgeVersion);
+        NeoInterfaceIndex neoInterfaces = (mcVersion != null && mcVersion.startsWith("26."))
+                ? NeoInterfaceIndex.fromOptifineJar(optifineJar) : null;
+        if (mcVersion != null && mcVersion.startsWith("26.") && !forgeJars.isEmpty()) {
+            int merged = 0;
+            Map<String, byte[]> updates = new LinkedHashMap<>();
+            try (ZipFile forgeZip = new ZipFile(forgeJars.get(0).toFile())) {
+                for (Map.Entry<String, byte[]> entry : patched.entrySet()) {
+                    ZipEntry ze = forgeZip.getEntry(entry.getKey().replace('.', '/') + ".class");
+                    if (ze == null) continue;
+                    byte[] forgeBytes;
+                    try (InputStream in = forgeZip.getInputStream(ze)) {
+                        forgeBytes = J8.readAll(in);
+                    }
+                    byte[] mergedBytes = ForgeOverlay.overlay(entry.getValue(), forgeBytes, neoInterfaces);
+                    if (mergedBytes != entry.getValue()) {
+                        updates.put(entry.getKey(), mergedBytes);
+                        merged++;
+                    }
+                }
+            } catch (IOException e) {
+                notes.append("forge member overlay failed: ").append(e).append('\n');
+            }
+            patched.putAll(updates);
+            notes.append("forge member overlay: ").append(merged).append(" class(es) restored\n");
+        }
         Map<String, Path> own = new LinkedHashMap<>();
         if (cacheRoot != null) {
             writeCache(cacheRoot, key, patched, optifineJar, remap, obfRemap, srgRenumber, notes, blocked);
@@ -1429,6 +1458,35 @@ public final class OptifinePack {
         }
     }
 
+
+    /** Locates {@code forge-<mc>-<forge>-client.jar}: game dir libraries, its parents, then the launch classpath. */
+    private static List<Path> findForgeClientJars(Path gameDir, String mc, String forge) {
+        List<Path> found = new ArrayList<>();
+        if (J8.isBlank(mc) || J8.isBlank(forge)) return found;
+        String tag = mc + "-" + forge;
+        String fileName = "forge-" + tag + "-client.jar";
+        Path cursor = gameDir;
+        for (int depth = 0; depth < 3 && cursor != null; depth++) {
+            Path candidate = cursor.resolve("libraries").resolve("net").resolve("minecraftforge")
+                    .resolve("forge").resolve(tag).resolve(fileName);
+            if (Files.isRegularFile(candidate)) found.add(candidate);
+            cursor = cursor.getParent();
+        }
+        for (String entry : System.getProperty("java.class.path", "").split(java.io.File.pathSeparator)) {
+            if (J8.isBlank(entry)) continue;
+            try {
+                Path candidate = Paths.get(entry);
+                if (candidate.getFileName() != null && candidate.getFileName().toString().equals(fileName)
+                        && Files.isRegularFile(candidate)) {
+                    found.add(candidate);
+                }
+            } catch (RuntimeException ignored) {
+                // not a path entry
+            }
+        }
+        return found;
+    }
+
     private static OptifinePack loadFromCache(Path optifineJar, Path baseJar, Path cacheRoot, String key,
                                               SrgRemap remap, StringBuilder notes) {
         Path manifest = cacheRoot.resolve("manifest.txt");
@@ -1580,10 +1638,34 @@ public final class OptifinePack {
                 bytes = CompatFixes.applyToOwnClass(bytes, relative.substring(0, relative.length() - 6)
                         .replace('/', '.'));
 
+                // OptiFine 26.3 K3_pre3+ bundles the NeoForge API classes its patches were compiled against under
+                // notch/ (and occasionally srg/). They must be present at runtime on Forge, where no NeoForge module
+                // provides them; staged here as plain net/neoforged/** own classes.
                 Path target = targetDir.resolve(relative.replace('/', java.io.File.separatorChar));
                 Files.createDirectories(target.getParent());
                 Files.write(target, bytes);
                 written++;
+            }
+            int neo = 0;
+            java.util.Enumeration<? extends ZipEntry> extras = zip.entries();
+            while (extras.hasMoreElements()) {
+                ZipEntry entry = extras.nextElement();
+                String name = entry.getName();
+                if (!name.startsWith("notch/net/neoforged/") && !name.startsWith("srg/net/neoforged/")) continue;
+                if (!name.endsWith(".class")) continue;
+                String relative = name.substring(name.indexOf("net/neoforged/"));
+                Path target = targetDir.resolve(relative.replace('/', java.io.File.separatorChar));
+                if (Files.exists(target)) continue;
+                Files.createDirectories(target.getParent());
+                byte[] bytes;
+                try (InputStream in = zip.getInputStream(entry)) {
+                    bytes = J8.readAll(in);
+                }
+                Files.write(target, bytes);
+                neo++;
+            }
+            if (neo > 0) {
+                notes.append("neoforge shim classes: ").append(neo).append('\n');
             }
         }
         notes.append("own classes: ").append(written)
