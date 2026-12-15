@@ -140,7 +140,7 @@ public final class CompatFixes {
         java.util.Set<String> direct = new java.util.HashSet<>(node.interfaces);
         java.util.Set<String> missing = new java.util.LinkedHashSet<>();
         for (MethodNode method : node.methods) {
-            for (AbstractInsnNode instruction : method.instructions) {
+            for (AbstractInsnNode instruction : method.instructions.toArray()) {
                 if (!(instruction instanceof MethodInsnNode)) continue;
                 MethodInsnNode call = (MethodInsnNode) instruction;
                 if (call.getOpcode() != Opcodes.INVOKESPECIAL || !call.itf) continue;

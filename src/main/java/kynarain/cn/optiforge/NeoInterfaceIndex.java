@@ -26,7 +26,7 @@ final class NeoInterfaceIndex {
                 if (!name.contains("/net/neoforged/") || !name.endsWith(".class")) continue;
                 ClassNode node = new ClassNode();
                 try (InputStream in = zip.getInputStream(entry)) {
-                    new ClassReader(in.readAllBytes()).accept(node, ClassReader.SKIP_CODE);
+                    new ClassReader(J8.readAll(in)).accept(node, ClassReader.SKIP_CODE);
                 }
                 if ((node.access & Opcodes.ACC_INTERFACE) == 0) continue;
                 for (MethodNode method : node.methods) {

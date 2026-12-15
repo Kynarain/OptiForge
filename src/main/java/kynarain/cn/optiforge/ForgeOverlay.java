@@ -100,7 +100,7 @@ final class ForgeOverlay {
         for (MethodNode m : forge.methods) forgeMethods.add(m.name + m.desc);
         java.util.Set<String> missing = new java.util.LinkedHashSet<>();
         for (MethodNode m : mine.methods) {
-            for (AbstractInsnNode insn : m.instructions) {
+            for (AbstractInsnNode insn : m.instructions.toArray()) {
                 if (!(insn instanceof org.objectweb.asm.tree.MethodInsnNode)) continue;
                 org.objectweb.asm.tree.MethodInsnNode call = (org.objectweb.asm.tree.MethodInsnNode) insn;
                 if (!mine.name.equals(call.owner)) continue;
@@ -216,6 +216,9 @@ final class ForgeOverlay {
         int count = 0;
         if ("net/minecraft/world/level/block/entity/BlockEntity".equals(mine.name)) {
             count += stub(mine, "invalidateCapabilities", "()V", Opcodes.RETURN);
+            // NeoForge names the same operation invalidateCaps(); OptiFine's onChunkUnloaded patch calls it while a
+            // chunk is unloaded (measured: NoSuchMethodError on block-entity chunk unload).
+            count += stub(mine, "invalidateCaps", "()V", Opcodes.RETURN);
         }
         // NeoForge's IBlockStateExtension.shouldDisplayFluidOverlay defaults to true (show the overlay); Forge has no
         // such method at all, and OptiFine's FluidRenderer patch calls it while tessellating blocks (measured:
@@ -254,7 +257,7 @@ final class ForgeOverlay {
     private static void spliceFieldInits(MethodNode source, MethodNode target, Set<String> fieldNames, String owner) {
         java.util.Map<String, org.objectweb.asm.tree.InsnList> simple = new java.util.LinkedHashMap<>();
         java.util.Map<String, org.objectweb.asm.Type> types = new java.util.LinkedHashMap<>();
-        for (AbstractInsnNode insn : source.instructions) {
+        for (AbstractInsnNode insn : source.instructions.toArray()) {
             if (!(insn instanceof FieldInsnNode)) continue;
             FieldInsnNode put = (FieldInsnNode) insn;
             if (put.getOpcode() != Opcodes.PUTFIELD || !owner.equals(put.owner) || !fieldNames.contains(put.name)) {

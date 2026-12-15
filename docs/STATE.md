@@ -1880,3 +1880,16 @@ stage NeoForge API 类），属于新的工作量，不是换 jar 能解决。26
 - **0 崩溃报告**
 
 结论：垫片路线可行。1.5.0 仍只在实验分支，main 保持 1.4.0（pre2 稳定）。
+
+### 1.5.0：OptiFine 26.3 K3 在 Forge 上可用（NeoForge 垫片）
+
+长期验证（26.3-Forge-pretest，Forge 66.1.9，Java 25）：
+- `OptiFine_26.3_HD_U_K3`，242 条 `[OptiFine]`
+- 进世界 **5.2 分钟**（21:38:25 → 21:43:38）
+- **0 崩溃报告**
+
+垫片全部自动生效（仅 26.x 且 OptiFine 补丁引用 `net/neoforged` 时）：扩展接口注入、Forge 成员叠加、
+NeoForge API 类 stage、`SpriteSource.run` 三参转发、`BlockEntity.invalidateCaps`、`ClientLevel.getModelDataManager` 懒创建。
+
+已知限制：仍是实验性兼容层，行为类方法（`isEmpty`/`shouldDisplayFluidOverlay`）用 NeoForge 接口的 default 实现代替；
+长时间/复杂场景（区块卸载、传送门、粒子）可能还会暴露新的 NeoForge 独有 API。回落路径：1.4.0 + pre2 仍然可用。
